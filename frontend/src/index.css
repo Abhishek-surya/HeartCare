@@ -2347,42 +2347,114 @@ select.error {
 }
 
 /* ==========================================================================
-   Print Consultation Stylesheet (@media print)
+   Print Consultation Stylesheet (@media print) — Compact 1-Page Hospital Report
    ========================================================================== */
 
+.print-only-report {
+  display: none;
+}
+
 @media print {
+  @page {
+    margin: 12mm;
+    size: A4;
+  }
+
   .topbar,
-  .demo-bar,
-  .results-actions,
-  .print-btn,
-  .what-if-actions,
-  .sim-sliders-grid,
-  .xai-filter-tabs {
+  .web-only-results,
+  .xai-panel,
+  .what-if-panel {
     display: none !important;
   }
 
-  body, .app, .main {
+  body, .app, .main, .main.wide {
     background: #ffffff !important;
     color: #000000 !important;
     padding: 0 !important;
     margin: 0 !important;
     max-width: 100% !important;
+    font-family: "Times New Roman", Georgia, serif !important;
+    font-size: 10pt !important;
+    line-height: 1.35 !important;
   }
 
-  .card {
-    box-shadow: none !important;
-    border: 1px solid #cccccc !important;
-    page-break-inside: avoid;
+  .print-only-report {
+    display: block !important;
+    color: #000000 !important;
   }
 
-  .prediction-hero {
-    border: 2px solid #000000 !important;
-    background: #f8f8f8 !important;
+  .print-hospital-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid #000000;
+    padding-bottom: 6px;
+    margin-bottom: 8px;
   }
 
-  .divergence-bar {
+  .print-hospital-top strong {
+    font-size: 13pt;
+    display: block;
+    color: #000000 !important;
+  }
+
+  .print-hospital-meta {
+    text-align: right;
+    font-size: 9pt;
+  }
+
+  .print-patient-strip {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px solid #000000;
+    padding-bottom: 6px;
+    margin-bottom: 10px;
+    font-size: 10pt;
+  }
+
+  .print-summary-box {
+    border: 1.5px solid #000000;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    font-size: 10pt;
+  }
+
+  .print-summary-box div {
+    margin-bottom: 3px;
+  }
+
+  .print-biomarker-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 12px;
+    font-size: 9.5pt;
+  }
+
+  .print-biomarker-table th,
+  .print-biomarker-table td {
+    border: 1px solid #000000;
+    padding: 5px 8px;
+    text-align: left;
+  }
+
+  .print-biomarker-table th {
+    background: #f0f0f0 !important;
+    font-weight: bold;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+
+  .print-interpretation {
+    border: 1px solid #000000;
+    padding: 8px 10px;
+    margin-bottom: 10px;
+    font-size: 9.5pt;
+  }
+
+  .print-footer-disclaimer {
+    border-top: 1px solid #000000;
+    padding-top: 6px;
+    font-size: 8.5pt;
   }
 }
 

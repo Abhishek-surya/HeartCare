@@ -4,7 +4,7 @@ from pathlib import Path
 import joblib
 import pandas as pd
 from typing import Dict, Any, List, Optional
-from fastapi import FastAPI, HTTPException, status, Depends, Query
+from fastapi import FastAPI, HTTPException, status, Depends, Query, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
@@ -19,7 +19,11 @@ try:
     from backend.schemas import (
         HeartDiseaseInput,
         PredictionResponse,
-        PatientSummaryResponse
+        PatientSummaryResponse,
+        HomeAssessmentInput,
+        HomeAssessmentResponse,
+        ClinicalComparisonInput,
+        ClinicalComparisonResponse,
     )
     from backend.database import get_db, init_db
     from backend.crud import (
@@ -39,7 +43,11 @@ except ModuleNotFoundError as _mnf:
         from schemas import (
             HeartDiseaseInput,
             PredictionResponse,
-            PatientSummaryResponse
+            PatientSummaryResponse,
+            HomeAssessmentInput,
+            HomeAssessmentResponse,
+            ClinicalComparisonInput,
+            ClinicalComparisonResponse,
         )
         from database import get_db, init_db
         from crud import (
@@ -365,5 +373,221 @@ def remove_patient(
             detail=f"Patient '{patient_id}' not found in your records."
         )
     return {"message": f"Patient '{patient_id}' and all associated encounters deleted successfully."}
+
+
+# ==============================================================================
+# Stage 1 (Home Self-Assessment) & Stage 2 (Clinical + Doctor Comparison)
+# ==============================================================================
+
+HOME_BASIC_MODEL_PATH = os.path.join(BASE_DIR, "models", "home_basic_pipeline.joblib")
+HOME_EXTENDED_MODEL_PATH = os.path.join(BASE_DIR, "models", "home_extended_pipeline.joblib")
+
+home_basic_model = joblib.load(HOME_BASIC_MODEL_PATH) if os.path.exists(HOME_BASIC_MODEL_PATH) else None
+home_extended_model = joblib.load(HOME_EXTENDED_MODEL_PATH) if os.path.exists(HOME_EXTENDED_MODEL_PATH) else None
+
+
+@app.post("/api/home-assess", response_model=HomeAssessmentResponse)
+def assess_home(payload: HomeAssessmentInput):
+    """Stage 1: Patient-facing home assessment using home devices and optional lab kits."""
+    if payload.ap_hi <= payload.ap_lo:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Systolic blood pressure (ap_hi) must be greater than diastolic (ap_lo).",
+        )
+
+    bmi = round(payload.weight / ((payload.height / 100.0) ** 2), 2)
+    use_extended = (
+        payload.has_lab_kits
+        and payload.cholesterol is not None
+        and payload.gluc is not None
+        and home_extended_model is not None
+    )
+
+    if use_extended:
+        model = home_extended_model
+        mode_used = "extended"
+        row = {
+            "age_years": payload.age_years,
+            "gender": payload.gender,
+            "height": payload.height,
+            "weight": payload.weight,
+            "bmi": bmi,
+            "ap_hi": payload.ap_hi,
+            "ap_lo": payload.ap_lo,
+            "cholesterol": payload.cholesterol,
+            "gluc": payload.gluc,
+            "active": payload.active,
+        }
+    else:
+        if home_basic_model is None:
+            raise HTTPException(status_code=503, detail="Stage 1 home model is not loaded.")
+        model = home_basic_model
+        mode_used = "basic"
+        row = {
+            "age_years": payload.age_years,
+            "gender": payload.gender,
+            "height": payload.height,
+            "weight": payload.weight,
+            "bmi": bmi,
+            "ap_hi": payload.ap_hi,
+            "ap_lo": payload.ap_lo,
+            "active": payload.active,
+        }
+
+    df = pd.DataFrame([row])
+    prob = float(model.predict_proba(df)[0][1])
+    pred_class = int(prob >= 0.5)
+    prob_pct = round(prob * 100.0, 2)
+
+    if prob >= 0.65:
+        risk_tier = "High"
+    elif prob >= 0.40:
+        risk_tier = "Moderate"
+    else:
+        risk_tier = "Low"
+
+    suspicious_reasons: List[str] = []
+    if prob >= 0.40:
+        suspicious_reasons.append(f"Elevated home cardiovascular risk score ({prob_pct}%)")
+    if payload.ap_hi >= 140 or payload.ap_lo >= 90:
+        suspicious_reasons.append(f"High blood pressure reading ({int(payload.ap_hi)}/{int(payload.ap_lo)} mmHg)")
+    if payload.cp in (1, 2, 3):
+        suspicious_reasons.append("Reported chest pain or discomfort")
+    if payload.exang == 1:
+        suspicious_reasons.append("Chest pain triggered by physical activity")
+    if payload.smoke == 1:
+        suspicious_reasons.append("Smoking is a major cardiovascular risk factor (medical evidence)")
+    if payload.alco == 1:
+        suspicious_reasons.append("Regular alcohol intake increases cardiovascular risk (medical evidence)")
+
+    needs_clinic = len(suspicious_reasons) > 0
+
+    recommended_tests: List[Dict[str, str]] = []
+    if needs_clinic:
+        recommended_tests = [
+            {"feature": "restecg", "name": "Resting ECG", "reason": "Checks baseline heart electrical activity"},
+            {"feature": "oldpeak", "name": "Exercise Stress Test (ST Depression)", "reason": "Measures heart response under exertion"},
+            {"feature": "slope", "name": "Peak Exercise ST Slope", "reason": "Evaluates exercise ECG recovery pattern"},
+            {"feature": "ca", "name": "Coronary Fluoroscopy (Major Vessels)", "reason": "Checks for narrowed coronary vessels"},
+            {"feature": "thal", "name": "Thallium Stress Scan", "reason": "Assesses blood flow to heart muscle"},
+        ]
+        if not use_extended:
+            recommended_tests.extend([
+                {"feature": "chol", "name": "Serum Cholesterol (mg/dL)", "reason": "Not measured at home; needed for full clinical model"},
+                {"feature": "fbs", "name": "Fasting Blood Sugar", "reason": "Not measured at home; checks diabetes-related risk"},
+            ])
+
+    summary_message = (
+        "Some readings look suspicious. We recommend visiting a doctor for the clinical tests below, then returning for Stage 2 verification."
+        if needs_clinic
+        else "Your home check-in looks reassuring! Keep tracking your vitals regularly."
+    )
+
+    return HomeAssessmentResponse(
+        mode_used=mode_used,
+        bmi=bmi,
+        predicted_class=pred_class,
+        probability=round(prob, 4),
+        probability_percentage=prob_pct,
+        risk_tier=risk_tier,
+        needs_clinic_followup=needs_clinic,
+        suspicious_reasons=suspicious_reasons,
+        recommended_clinical_tests=recommended_tests,
+        summary_message=summary_message,
+    )
+
+
+@app.post("/api/clinical-compare", response_model=ClinicalComparisonResponse)
+def clinical_compare(payload: ClinicalComparisonInput):
+    """Stage 2: Run 13-feature clinical model and compare with the doctor's assessment."""
+    if loaded_model is None:
+        raise HTTPException(status_code=503, detail=model_load_error or "Clinical model not loaded.")
+
+    row = {feat: getattr(payload, feat) for feat in FEATURE_NAMES}
+    df = pd.DataFrame([row])
+    prob = float(loaded_model.predict_proba(df)[0][1])
+    pred_class = int(loaded_model.predict(df)[0])
+    prob_pct = round(prob * 100.0, 2)
+
+    if prob >= 0.65:
+        model_tier = "High"
+    elif prob >= 0.40:
+        model_tier = "Moderate"
+    else:
+        model_tier = "Low"
+
+    doc = (payload.doctor_assessment or "unknown").strip().lower()
+    tier_rank = {"low": 0, "moderate": 1, "high": 2}
+    model_rank = tier_rank[model_tier.lower()]
+
+    if doc not in tier_rank:
+        agreement_status = "no_doctor_input"
+        comparison_summary = (
+            f"Our 13-feature clinical model estimates {model_tier} Risk ({prob_pct}%). "
+            "Add your doctor's assessment to compare results side-by-side."
+        )
+    else:
+        doc_rank = tier_rank[doc]
+        if doc_rank == model_rank:
+            agreement_status = "agree"
+            comparison_summary = (
+                f"Both your doctor and our 13-feature model agree on {model_tier} Risk ({prob_pct}%)."
+            )
+        elif model_rank > doc_rank:
+            agreement_status = "model_higher"
+            comparison_summary = (
+                f"Our model estimates a higher risk ({model_tier}, {prob_pct}%) than your doctor's assessment ({doc.title()}). "
+                "Consider sharing these detailed metrics with your doctor for a follow-up discussion."
+            )
+        else:
+            agreement_status = "doctor_higher"
+            comparison_summary = (
+                f"Your doctor's assessment ({doc.title()}) is more cautious than our model ({model_tier}, {prob_pct}%). "
+                "Always prioritize your doctor's clinical judgment and follow their care plan."
+            )
+
+    return ClinicalComparisonResponse(
+        predicted_class=pred_class,
+        readable_result="Heart Disease Detected" if pred_class == 1 else "No Heart Disease Detected",
+        probability=round(prob, 4),
+        probability_percentage=prob_pct,
+        risk_tier=model_tier,
+        saved_to_db=False,
+        encounter_id=None,
+        doctor_assessment=doc,
+        agreement_status=agreement_status,
+        comparison_summary=comparison_summary,
+    )
+
+
+@app.post("/api/extract-report")
+async def extract_medical_report(file: UploadFile = File(...)):
+    """Extract medical feature values from an uploaded report image or PDF."""
+    try:
+        from backend.report_extractor import extract_text_from_bytes, parse_medical_report
+    except ModuleNotFoundError:
+        from report_extractor import extract_text_from_bytes, parse_medical_report
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+    try:
+        text = extract_text_from_bytes(content, file.filename or "", file.content_type or "")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not read report file: {exc}")
+
+    if not text:
+        return {
+            "extracted_text": "",
+            "stage1_fields": {},
+            "stage2_fields": {},
+            "matched_labels": [],
+            "detected_count": 0,
+        }
+
+    return parse_medical_report(text)
+
+
 
 

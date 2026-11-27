@@ -3,6 +3,7 @@ import React from 'react';
 export function HomePage({
   patientList,
   onStart,
+  onHomeCheck,
   onHistory,
   onOverview,
   onOpenPatient
@@ -26,11 +27,14 @@ export function HomePage({
             Evaluate Explainable AI risk drivers, run counterfactual simulations, and manage longitudinal clinical records.
           </p>
           <div className="hero-actions">
-            <button type="button" className="btn-primary" onClick={onStart}>
-              Start New Screening
+            <button type="button" className="btn-primary" onClick={onHomeCheck || onStart}>
+              Start Home Check-In (Stage 1)
+            </button>
+            <button type="button" className="btn-secondary" onClick={onStart}>
+              Clinic &amp; Doctor (Stage 2)
             </button>
             <button type="button" className="btn-secondary" onClick={onHistory}>
-              Open Patient Roster
+              My History
             </button>
           </div>
         </div>

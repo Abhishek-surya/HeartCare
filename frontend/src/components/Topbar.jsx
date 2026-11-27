@@ -59,7 +59,7 @@ export function Topbar({
           </span>
           <span className="brand-text-group">
             <span className="brand-name">HeartCare</span>
-            <span className="brand-sub">Clinician Workspace</span>
+            <span className="brand-sub">Patient Heart Portal</span>
           </span>
         </button>
 
@@ -133,17 +133,20 @@ export function Topbar({
         <NavButton active={page === 'home'} onClick={() => handleNavClick('home')}>
           Dashboard
         </NavButton>
+        <NavButton active={page === 'homeCheck'} onClick={() => handleNavClick('homeCheck')}>
+          Home Check-In
+        </NavButton>
         <NavButton active={page === 'assessment'} onClick={() => handleNavClick('assessment')}>
-          New screening
+          Clinic &amp; Doctor
         </NavButton>
         <NavButton active={page === 'history'} onClick={() => handleNavClick('history')}>
-          Patient roster
+          My History
         </NavButton>
         <NavButton active={page === 'overview'} onClick={() => handleNavClick('overview')}>
           Reference ranges
         </NavButton>
         <NavButton active={page === 'tips'} onClick={() => handleNavClick('tips')}>
-          Counseling points
+          Heart health tips
         </NavButton>
         {hasResult && (
           <NavButton active={page === 'results'} onClick={() => handleNavClick('results')}>
@@ -191,11 +194,19 @@ export function Topbar({
             </button>
             <button
               type="button"
+              className={`mobile-nav-link ${page === 'homeCheck' ? 'active' : ''}`}
+              onClick={() => handleNavClick('homeCheck')}
+            >
+              <span className="mobile-nav-icon">🏠</span>
+              <span>Home Check-In</span>
+            </button>
+            <button
+              type="button"
               className={`mobile-nav-link ${page === 'assessment' ? 'active' : ''}`}
               onClick={() => handleNavClick('assessment')}
             >
               <span className="mobile-nav-icon">🩺</span>
-              <span>New screening</span>
+              <span>Clinic &amp; Doctor</span>
             </button>
             <button
               type="button"
@@ -203,7 +214,7 @@ export function Topbar({
               onClick={() => handleNavClick('history')}
             >
               <span className="mobile-nav-icon">👥</span>
-              <span>Patient roster</span>
+              <span>My History</span>
             </button>
             <button
               type="button"

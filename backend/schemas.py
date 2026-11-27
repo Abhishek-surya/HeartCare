@@ -113,3 +113,52 @@ class PatientSummaryResponse(BaseModel):
     visits: int
     latestResult: Optional[Dict[str, Any]] = None
 
+
+class HomeAssessmentInput(BaseModel):
+    """Stage 1: Home self-assessment using home devices and optional lab kits."""
+    age_years: float = Field(..., ge=10.0, le=120.0)
+    gender: int = Field(..., ge=1, le=2, description="1 = Female, 2 = Male")
+    height: float = Field(..., ge=120.0, le=220.0, description="Height in cm")
+    weight: float = Field(..., ge=30.0, le=200.0, description="Weight in kg")
+    ap_hi: float = Field(..., ge=70.0, le=250.0, description="Systolic BP (mmHg)")
+    ap_lo: float = Field(..., ge=40.0, le=150.0, description="Diastolic BP (mmHg)")
+    smoke: int = Field(..., ge=0, le=1)
+    alco: int = Field(..., ge=0, le=1)
+    active: int = Field(..., ge=0, le=1)
+    has_lab_kits: bool = False
+    cholesterol: Optional[int] = Field(default=None, ge=1, le=3, description="1=Normal, 2=Above, 3=Well above")
+    gluc: Optional[int] = Field(default=None, ge=1, le=3, description="1=Normal, 2=Above, 3=Well above")
+    # Optional home-observable symptoms from the 13-feature clinical set
+    cp: Optional[int] = Field(default=4, ge=1, le=4, description="Chest pain type (1-4, 4=Asymptomatic)")
+    exang: Optional[int] = Field(default=0, ge=0, le=1, description="Exercise-induced chest pain (0/1)")
+    thalach: Optional[float] = Field(default=None, ge=50.0, le=250.0, description="Heart rate from smartwatch/oximeter")
+
+
+class HomeAssessmentResponse(BaseModel):
+    mode_used: str
+    bmi: float
+    predicted_class: int
+    probability: float
+    probability_percentage: float
+    risk_tier: str
+    needs_clinic_followup: bool
+    suspicious_reasons: List[str]
+    recommended_clinical_tests: List[Dict[str, str]]
+    summary_message: str
+
+
+class ClinicalComparisonInput(HeartDiseaseInput):
+    """Stage 2: 13-feature clinical assessment + doctor's assessment comparison."""
+    doctor_assessment: str = Field(
+        default="unknown",
+        description="Doctor's assessment: 'low', 'moderate', 'high', or 'unknown'",
+    )
+    doctor_notes: Optional[str] = None
+
+
+class ClinicalComparisonResponse(PredictionResponse):
+    doctor_assessment: str
+    agreement_status: str
+    comparison_summary: str
+
+

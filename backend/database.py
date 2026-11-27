@@ -2,12 +2,12 @@ import os
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-# Default to a local SQLite database file in the project root
+# Dedicated local SQLite database for this project only
 DEFAULT_DB_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "heartcare.db"
+    "heartcare_patient.db"
 )
-DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{DEFAULT_DB_PATH}")
+DATABASE_URL = f"sqlite:///{DEFAULT_DB_PATH}"
 
 is_sqlite = DATABASE_URL.startswith("sqlite")
 

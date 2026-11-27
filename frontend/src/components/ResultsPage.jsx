@@ -26,7 +26,78 @@ export function ResultsPage({
 
   return (
     <div className="results-container">
-      <section className="card results-card">
+      {/* Dedicated Compact 1-Page Hospital Report (visible ONLY when printing) */}
+      <div className="print-only-report">
+        <div className="print-hospital-top">
+          <div>
+            <strong>HEARTCARE CARDIOVASCULAR DIAGNOSTIC CENTER</strong>
+            <div>Patient Cardiac Risk Assessment &amp; Clinical Summary Report</div>
+          </div>
+          <div className="print-hospital-meta">
+            <div>Date: {new Date().toLocaleDateString()}</div>
+            <div>Time: {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+          </div>
+        </div>
+
+        <div className="print-patient-strip">
+          <span><strong>Patient:</strong> {formData.patientName || 'Patient'}</span>
+          <span><strong>Patient ID:</strong> {formData.patientId || '—'}</span>
+          <span><strong>Age / Sex:</strong> {formData.age} yrs / {formData.sex === '1.0' ? 'Male' : formData.sex === '0.0' ? 'Female' : '—'}</span>
+        </div>
+
+        <div className="print-summary-box">
+          <div><strong>Model Result:</strong> {isDisease ? 'POSITIVE — Risk of Heart Disease Detected' : 'NEGATIVE — Low Risk'}</div>
+          <div><strong>Risk Probability:</strong> {probPercent}% ({riskCategory})</div>
+          {result.doctor_comparison && (
+            <>
+              <div>
+                <strong>Doctor&apos;s Assessment:</strong>{' '}
+                {result.doctor_comparison.doctor_assessment === 'unknown'
+                  ? 'Not Provided'
+                  : result.doctor_comparison.doctor_assessment.toUpperCase()}
+                {' '}({result.doctor_comparison.agreement_status})
+              </div>
+              <div><strong>Comparison Note:</strong> {result.doctor_comparison.comparison_summary}</div>
+            </>
+          )}
+        </div>
+
+        <table className="print-biomarker-table">
+          <thead>
+            <tr>
+              <th>Clinical Parameter</th>
+              <th>Measured Value</th>
+              <th>Clinical Reference / Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Resting Blood Pressure</td><td>{formData.trestbps} mm Hg</td><td>{Number(formData.trestbps) >= 140 ? 'Hypertension (>=140)' : Number(formData.trestbps) >= 120 ? 'Elevated (120-139)' : 'Normal (<120)'}</td></tr>
+            <tr><td>Serum Cholesterol</td><td>{formData.chol} mg/dL</td><td>{Number(formData.chol) >= 240 ? 'High (>=240)' : Number(formData.chol) >= 200 ? 'Borderline (200-239)' : 'Desirable (<200)'}</td></tr>
+            <tr><td>Fasting Blood Sugar</td><td>{formData.fbs === '1.0' ? '> 120 mg/dL' : '<= 120 mg/dL'}</td><td>{formData.fbs === '1.0' ? 'Elevated' : 'Normal'}</td></tr>
+            <tr><td>Peak Heart Rate (thalach)</td><td>{formData.thalach} bpm</td><td>Max exercise heart rate</td></tr>
+            <tr><td>Chest Pain Type (cp)</td><td>{CP_LABELS[formData.cp] || '—'}</td><td>Symptom classification</td></tr>
+            <tr><td>Exercise Angina (exang)</td><td>{formData.exang === '1.0' ? 'Yes' : 'No'}</td><td>{formData.exang === '1.0' ? 'Positive strain' : 'Negative'}</td></tr>
+            <tr><td>Resting ECG (restecg)</td><td>{RESTECG_LABELS[formData.restecg] || '—'}</td><td>Baseline 12-lead ECG</td></tr>
+            <tr><td>ST Depression (oldpeak)</td><td>{formData.oldpeak} mm</td><td>{Number(formData.oldpeak) >= 1.0 ? 'Exertional ischemia sign' : 'Normal (<1.0)'}</td></tr>
+            <tr><td>Peak ST Slope</td><td>{SLOPE_LABELS[formData.slope] || '—'}</td><td>Exercise recovery slope</td></tr>
+            <tr><td>Fluoroscopy Vessels (ca)</td><td>{formData.ca}</td><td>Major vessels colored (0–3)</td></tr>
+            <tr><td>Thallium Scan (thal)</td><td>{THAL_LABELS[formData.thal] || '—'}</td><td>Myocardial perfusion</td></tr>
+          </tbody>
+        </table>
+
+        <div className="print-interpretation">
+          <strong>Clinical Interpretation:</strong>{' '}
+          {isDisease
+            ? 'Biomarkers indicate elevated coronary heart disease risk. Recommend sharing this report with your cardiologist for confirmatory testing and management.'
+            : 'Biomarkers align with low cardiovascular risk. Continue routine preventive care and regular home monitoring.'}
+        </div>
+
+        <div className="print-footer-disclaimer">
+          <strong>Disclaimer:</strong> AI-assisted screening report for patient education and second-opinion support. Not a substitute for licensed medical diagnosis.
+        </div>
+      </div>
+
+      <section className="card results-card web-only-results">
         <div className="results-header">
           <span className={`result-target-badge ${isDisease ? 'target-disease' : 'target-no-disease'}`}>
             Target Label: {isDisease ? 'Positive (Class 1) — Risk Detected' : 'Negative (Class 0) — Low Risk'}
@@ -71,6 +142,22 @@ export function ResultsPage({
 
         {/* Visual Risk Probability Gauge */}
         <RiskGauge probabilityPercentage={probPercent} />
+
+        {/* Doctor vs. Model Comparison */}
+        {result.doctor_comparison && (
+          <div className="clinical-interpretation-box" style={{ borderLeftColor: result.doctor_comparison.agreement_status === 'agree' ? 'var(--safe)' : 'var(--warn)' }}>
+            <h3>Model vs. Doctor Assessment Comparison</h3>
+            <p style={{ marginBottom: 8 }}>
+              <strong>Our Model:</strong> {result.doctor_comparison.model_tier} Risk ({probPercent}%) &nbsp;|&nbsp;{' '}
+              <strong>Doctor:</strong>{' '}
+              {result.doctor_comparison.doctor_assessment === 'unknown'
+                ? 'Not Provided'
+                : result.doctor_comparison.doctor_assessment.toUpperCase()}
+              {' '}&nbsp;|&nbsp; <strong>Status:</strong> {result.doctor_comparison.agreement_status}
+            </p>
+            <p>{result.doctor_comparison.comparison_summary}</p>
+          </div>
+        )}
 
         {/* Clinical Decision Support Interpretation */}
         <div className="clinical-interpretation-box">
@@ -186,11 +273,11 @@ export function ResultsPage({
         </div>
       </section>
 
-      {/* 2. Explainable AI Feature Attribution */}
-      <XaiAttributionPanel formData={formData} />
-
-      {/* 3. Counterfactual "What-If" Simulator */}
-      <WhatIfSimulator formData={formData} baselineProbability={probPercent} />
+      {/* 2. Explainable AI Feature Attribution & 3. Counterfactual "What-If" Simulator (Web only) */}
+      <div className="web-only-results">
+        <XaiAttributionPanel formData={formData} />
+        <WhatIfSimulator formData={formData} baselineProbability={probPercent} />
+      </div>
     </div>
   );
 }

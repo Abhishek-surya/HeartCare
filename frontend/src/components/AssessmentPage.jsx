@@ -1,5 +1,6 @@
 import React from 'react';
 import { CP_LABELS, RESTECG_LABELS, SLOPE_LABELS, THAL_LABELS } from '../constants/clinicalConstants';
+import { ReportScanner } from './ReportScanner';
 
 export function AssessmentPage({
   formData,
@@ -7,9 +8,11 @@ export function AssessmentPage({
   loading,
   error,
   lastResult,
+  apiBaseUrl,
   onChange,
   onSubmit,
   onLoadSample,
+  onApplyExtracted,
   onClear,
   onViewLastResult
 }) {
@@ -42,6 +45,15 @@ export function AssessmentPage({
       )}
 
       {error && <div className="alert-error" role="alert">{error}</div>}
+
+      <ReportScanner
+        apiBaseUrl={apiBaseUrl}
+        onExtracted={(data) => {
+          if (data?.stage2_fields && onApplyExtracted) {
+            onApplyExtracted(data.stage2_fields);
+          }
+        }}
+      />
 
       <div className="demo-bar">
         <span className="demo-bar-label">Quick fill:</span>
@@ -375,6 +387,45 @@ export function AssessmentPage({
                 <option value="6.0">6.0 — Fixed defect (non-viable tissue / prior infarct scar)</option>
                 <option value="7.0">7.0 — Reversible defect (viable tissue with stress ischemia)</option>
               </select>
+            </Field>
+          </div>
+        </div>
+
+        {/* Doctor's Assessment (Stage 2 Comparison) */}
+        <div className="field-group">
+          <h2>Doctor&apos;s Assessment (Optional Second-Opinion Comparison)</h2>
+          <div className="form-grid">
+            <Field
+              id="doctorAssessment"
+              label="What did your doctor say?"
+              hint="Compare your doctor's evaluation side-by-side with our 13-feature model"
+            >
+              <select
+                id="doctorAssessment"
+                name="doctorAssessment"
+                value={formData.doctorAssessment || 'unknown'}
+                onChange={onChange}
+              >
+                <option value="unknown">Not assessed by a doctor yet</option>
+                <option value="low">Low Risk / Healthy</option>
+                <option value="moderate">Moderate Risk / Monitor</option>
+                <option value="high">High Risk / Heart Disease Suspected</option>
+              </select>
+            </Field>
+
+            <Field
+              id="doctorNotes"
+              label="Doctor's Notes (Optional)"
+              hint="Any key advice or follow-up instructions from your visit"
+            >
+              <input
+                id="doctorNotes"
+                name="doctorNotes"
+                type="text"
+                placeholder="e.g. Repeat ECG in 3 months"
+                value={formData.doctorNotes || ''}
+                onChange={onChange}
+              />
             </Field>
           </div>
         </div>

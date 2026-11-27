@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Topbar } from './components/Topbar';
 import { HomePage } from './components/HomePage';
+import { HomeAssessmentPage } from './components/HomeAssessmentPage';
 import { AssessmentPage } from './components/AssessmentPage';
 import { ResultsPage } from './components/ResultsPage';
 import { HistoryPage } from './components/HistoryPage';
@@ -297,6 +298,45 @@ export default function App() {
         throw new Error(message);
       }
 
+      // Attach doctor comparison if doctorAssessment was provided
+      const docChoice = formData.doctorAssessment || 'unknown';
+      if (docChoice !== 'unknown' || formData.doctorNotes) {
+        try {
+          const compareUrl = API_BASE_URL ? `${API_BASE_URL}/api/clinical-compare` : '/api/clinical-compare';
+          let cmpRes = await fetch(compareUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...payload,
+              doctor_assessment: docChoice,
+              doctor_notes: formData.doctorNotes || undefined
+            })
+          });
+          if (!cmpRes.ok && !API_BASE_URL) {
+            cmpRes = await fetch('http://127.0.0.1:8000/api/clinical-compare', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                ...payload,
+                doctor_assessment: docChoice,
+                doctor_notes: formData.doctorNotes || undefined
+              })
+            });
+          }
+          if (cmpRes && cmpRes.ok) {
+            const cmpData = await cmpRes.json();
+            data.doctor_comparison = {
+              model_tier: cmpData.risk_tier,
+              doctor_assessment: cmpData.doctor_assessment,
+              agreement_status: cmpData.agreement_status,
+              comparison_summary: cmpData.comparison_summary
+            };
+          }
+        } catch {
+          // Non-blocking: continue with main prediction result
+        }
+      }
+
       persistVisit(data);
       setResult(data);
       goTo('results');
@@ -352,6 +392,61 @@ export default function App() {
     });
     setResult(visit.result);
     goTo('results');
+  };
+
+  const saveHomeCheckIn = (homeForm, homeResult) => {
+    const pid = normalizePatientId(formData.patientId || user?.email?.split('@')[0] || 'HOME-USER');
+    const pname = formData.patientName || user?.name || 'Patient';
+    const visit = {
+      id: `${Date.now()}`,
+      recordedAt: new Date().toISOString(),
+      formData: {
+        ...emptyForm,
+        patientId: pid,
+        patientName: pname,
+        age: String(homeForm.age_years),
+        sex: String(homeForm.gender) === '2' ? '1.0' : '0.0',
+        trestbps: String(homeForm.ap_hi),
+        cp: `${homeForm.cp}.0`,
+        exang: `${homeForm.exang}.0`,
+        thalach: String(homeForm.thalach || '150')
+      },
+      result: {
+        predicted_class: homeResult.predicted_class,
+        readable_result: homeResult.needs_clinic_followup ? 'Home Check: Follow-up Recommended' : 'Home Check: Low Risk',
+        probability: homeResult.probability,
+        probability_percentage: homeResult.probability_percentage,
+        risk_tier: homeResult.risk_tier
+      }
+    };
+    setCharts((previous) => {
+      const existing = previous[pid] || { name: pname, visits: [] };
+      const next = {
+        ...previous,
+        [pid]: {
+          name: pname,
+          visits: [...existing.visits, visit]
+        }
+      };
+      saveCharts(next);
+      return next;
+    });
+    setHistoryPatientId(pid);
+  };
+
+  const proceedToClinicFromHome = (homeForm) => {
+    setFormData((prev) => ({
+      ...prev,
+      patientId: prev.patientId || user?.email?.split('@')[0]?.toUpperCase() || 'PT-HOME',
+      patientName: prev.patientName || user?.name || 'Patient',
+      age: String(homeForm.age_years || prev.age),
+      sex: String(homeForm.gender) === '2' ? '1.0' : '0.0',
+      trestbps: String(homeForm.ap_hi || prev.trestbps),
+      cp: `${homeForm.cp || '4'}.0`,
+      exang: `${homeForm.exang || '0'}.0`,
+      thalach: String(homeForm.thalach || prev.thalach || '150')
+    }));
+    goTo('assessment');
   };
 
   const startNewAssessment = () => {
@@ -505,9 +600,19 @@ export default function App() {
             <HomePage
               patientList={patientList}
               onStart={() => goTo('assessment')}
+              onHomeCheck={() => goTo('homeCheck')}
               onHistory={() => goTo('history')}
               onOverview={() => goTo('overview')}
               onOpenPatient={openPatientChart}
+            />
+          )}
+
+          {page === 'homeCheck' && (
+            <HomeAssessmentPage
+              apiBaseUrl={API_BASE_URL}
+              user={user}
+              onSaveHomeCheckIn={saveHomeCheckIn}
+              onProceedToClinic={proceedToClinicFromHome}
             />
           )}
 
@@ -518,9 +623,14 @@ export default function App() {
               loading={loading}
               error={error}
               lastResult={result}
+              apiBaseUrl={API_BASE_URL}
               onChange={handleChange}
               onSubmit={handleSubmit}
               onLoadSample={loadSampleProfile}
+              onApplyExtracted={(fields) => {
+                setFormData((prev) => ({ ...prev, ...fields }));
+                setFieldErrors({});
+              }}
               onClear={clearForm}
               onViewLastResult={() => goTo('results')}
             />
